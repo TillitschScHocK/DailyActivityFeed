@@ -1,25 +1,62 @@
 """Config flow for Daily Activity Feed integration."""
 import logging
-import aiohttp
-import async_timeout
 from typing import Any
 
+import aiohttp
 import voluptuous as vol
 
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant, callback
-from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .const import (
-    DOMAIN,
+    ADDON_SERVICE_NAME,
     CONF_ADDON_URL,
     CONF_SCAN_INTERVAL,
     DEFAULT_ADDON_URL,
     DEFAULT_SCAN_INTERVAL,
+    DOMAIN,
+    REQUEST_TIMEOUT,
 )
+from .coordinator import entry_settings
 
 _LOGGER = logging.getLogger(__name__)
+
+
+def normalize_url(url: str) -> str:
+    """Accept "host:8099/" as well as "http://host:8099"."""
+    url = url.strip().rstrip("/")
+    return url if "://" in url else f"http://{url}"
+
+
+def settings_schema(settings: dict[str, Any]) -> vol.Schema:
+    return vol.Schema(
+        {
+            vol.Required(
+                CONF_ADDON_URL,
+                default=settings.get(CONF_ADDON_URL, DEFAULT_ADDON_URL),
+            ): str,
+            vol.Optional(
+                CONF_SCAN_INTERVAL,
+                default=settings.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL),
+            ): vol.All(vol.Coerce(int), vol.Range(min=10, max=300)),
+        }
+    )
+
+
+async def async_can_connect(hass: HomeAssistant, url: str) -> bool:
+    """Check that the URL really is the Daily Activity Feed add-on."""
+    try:
+        async with async_get_clientsession(hass).get(
+            f"{url}/", timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
+        ) as response:
+            if response.status != 200:
+                return False
+            body = await response.json()
+    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
+        _LOGGER.error("Error testing connection to %s: %s", url, err)
+        return False
+    return isinstance(body, dict) and body.get("service") == ADDON_SERVICE_NAME
 
 
 class DailyActivityFeedConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -29,91 +66,52 @@ class DailyActivityFeedConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Handle the initial step."""
+    ) -> config_entries.ConfigFlowResult:
         errors = {}
-
         if user_input is not None:
-            # Validate the addon URL
-            addon_url = user_input[CONF_ADDON_URL]
-            
-            if await self._test_connection(addon_url):
-                # Create entry
+            user_input[CONF_ADDON_URL] = normalize_url(user_input[CONF_ADDON_URL])
+            if await async_can_connect(self.hass, user_input[CONF_ADDON_URL]):
                 return self.async_create_entry(
-                    title="Daily Activity Feed",
-                    data=user_input,
+                    title="Daily Activity Feed", data=user_input
                 )
-            else:
-                errors["base"] = "cannot_connect"
-
-        # Show form
-        data_schema = vol.Schema(
-            {
-                vol.Required(
-                    CONF_ADDON_URL, default=DEFAULT_ADDON_URL
-                ): str,
-                vol.Optional(
-                    CONF_SCAN_INTERVAL, default=DEFAULT_SCAN_INTERVAL
-                ): vol.All(vol.Coerce(int), vol.Range(min=10, max=300)),
-            }
-        )
+            errors["base"] = "cannot_connect"
 
         return self.async_show_form(
             step_id="user",
-            data_schema=data_schema,
+            data_schema=settings_schema(user_input or {}),
             errors=errors,
         )
-
-    async def _test_connection(self, addon_url: str) -> bool:
-        """Test if we can connect to the addon."""
-        try:
-            session = async_get_clientsession(self.hass)
-            async with async_timeout.timeout(10):
-                async with session.get(f"{addon_url}/") as response:
-                    return response.status == 200
-        except Exception as err:
-            _LOGGER.error("Error testing connection: %s", err)
-            return False
 
     @staticmethod
     @callback
     def async_get_options_flow(
         config_entry: config_entries.ConfigEntry,
     ) -> config_entries.OptionsFlow:
-        """Get the options flow for this handler."""
-        return DailyActivityFeedOptionsFlow(config_entry)
+        return DailyActivityFeedOptionsFlow()
 
 
 class DailyActivityFeedOptionsFlow(config_entries.OptionsFlow):
     """Handle options flow for Daily Activity Feed."""
 
-    def __init__(self, config_entry: config_entries.ConfigEntry) -> None:
-        """Initialize options flow."""
-        self.config_entry = config_entry
-
     async def async_step_init(
         self, user_input: dict[str, Any] | None = None
-    ) -> FlowResult:
-        """Manage the options."""
+    ) -> config_entries.ConfigFlowResult:
+        errors = {}
         if user_input is not None:
-            return self.async_create_entry(title="", data=user_input)
+            user_input[CONF_ADDON_URL] = normalize_url(user_input[CONF_ADDON_URL])
+            if await async_can_connect(self.hass, user_input[CONF_ADDON_URL]):
+                self.hass.config_entries.async_update_entry(
+                    self.config_entry,
+                    data={**self.config_entry.data, **user_input},
+                    options={},
+                )
+                return self.async_create_entry(data={})
+            errors["base"] = "cannot_connect"
 
         return self.async_show_form(
             step_id="init",
-            data_schema=vol.Schema(
-                {
-                    vol.Required(
-                        CONF_ADDON_URL,
-                        default=self.config_entry.data.get(
-                            CONF_ADDON_URL, DEFAULT_ADDON_URL
-                        ),
-                    ): str,
-                    vol.Optional(
-                        CONF_SCAN_INTERVAL,
-                        default=self.config_entry.data.get(
-                            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
-                        ),
-                    ): vol.All(vol.Coerce(int), vol.Range(min=10, max=300)),
-                }
+            data_schema=settings_schema(
+                user_input or entry_settings(self.config_entry)
             ),
+            errors=errors,
         )

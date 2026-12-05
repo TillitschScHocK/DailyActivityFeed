@@ -1,9 +1,6 @@
 {
   "name": "Daily Activity Feed",
-  "content_in_root": false,
-  "country": ["DE"],
-  "domains": ["sensor"],
-  "homeassistant": "2024.1.0",
-  "iot_class": "Local Polling",
+  "country": ["DE", "AT", "CH"],
+  "homeassistant": "2025.1.0",
   "render_readme": true
 }

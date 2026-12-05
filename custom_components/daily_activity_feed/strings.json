@@ -6,62 +6,109 @@
         "description": "Enter the URL of the Daily Activity Feed add-on.",
         "data": {
           "addon_url": "Add-on URL",
-          "scan_interval": "Update Interval (seconds)"
+          "scan_interval": "Update interval (seconds)"
         }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to add-on. Make sure the add-on is running.",
-      "unknown": "An unknown error occurred."
-    },
-    "abort": {
-      "already_configured": "This integration is already configured."
+      "cannot_connect": "Failed to connect. Make sure the add-on is running and the URL points to it."
     }
   },
   "options": {
     "step": {
       "init": {
-        "title": "Daily Activity Feed Options",
-        "description": "Configure the settings for Daily Activity Feed.",
+        "title": "Daily Activity Feed options",
+        "description": "Change the connection settings.",
         "data": {
           "addon_url": "Add-on URL",
-          "scan_interval": "Update Interval (seconds)"
+          "scan_interval": "Update interval (seconds)"
         }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect. Make sure the add-on is running and the URL points to it."
+    }
+  },
+  "selector": {
+    "priority": {
+      "options": {
+        "low": "Low",
+        "normal": "Normal",
+        "high": "High"
+      }
+    },
+    "day": {
+      "options": {
+        "today": "Today",
+        "yesterday": "Yesterday",
+        "all": "Today and yesterday"
       }
     }
   },
   "services": {
     "add_event": {
-      "name": "Add Event",
-      "description": "Add a new event to the Daily Activity Feed",
+      "name": "Add event",
+      "description": "Add a new event to the Daily Activity Feed.",
       "fields": {
         "type": {
           "name": "Type",
-          "description": "Event type"
+          "description": "Event type, for example doorbell, door, energy or security."
         },
         "title": {
           "name": "Title",
-          "description": "Short title for the event"
+          "description": "Short title of the event."
         },
         "text": {
           "name": "Description",
-          "description": "Detailed description of the event"
+          "description": "Detailed description of the event."
         },
         "image": {
           "name": "Image URL",
-          "description": "Optional image URL (e.g. /local/snapshot.jpg)"
+          "description": "Optional image URL."
         },
         "camera_entity": {
-          "name": "Camera Entity",
-          "description": "Automatic snapshot from this camera (alternative to image)"
+          "name": "Camera",
+          "description": "Take a snapshot from this camera (if no image URL is given)."
         },
         "timestamp": {
           "name": "Timestamp",
-          "description": "Optional custom timestamp (HH:MM:SS format)"
+          "description": "Optional custom time (HH:MM:SS)."
         },
         "priority": {
           "name": "Priority",
-          "description": "Event priority level"
+          "description": "Priority of the event."
+        },
+        "video": {
+          "name": "Video URL",
+          "description": "Optional video URL."
+        },
+        "duration": {
+          "name": "Record video (seconds)",
+          "description": "Record a clip of this length from the camera. It is added to the event when finished."
+        },
+        "extra": {
+          "name": "Custom fields",
+          "description": "Additional data stored on the event."
+        }
+      }
+    },
+    "remove_event": {
+      "name": "Remove event",
+      "description": "Remove a single event from the feed.",
+      "fields": {
+        "event_id": {
+          "name": "Event ID",
+          "description": "The id of the event, found in the sensor attribute 'entries'."
+        }
+      }
+    },
+    "clear_events": {
+      "name": "Clear events",
+      "description": "Remove all events of a day.",
+      "fields": {
+        "day": {
+          "name": "Day",
+          "description": "Which events to remove."
         }
       }
     }

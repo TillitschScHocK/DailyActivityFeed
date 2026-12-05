@@ -38,92 +38,41 @@
 
 ## 📡 REST API Reference
 
-### Add Event
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/` | Health check |
+| `POST` | `/api/event` | Add an event |
+| `GET` | `/api/events/today` | Today's events |
+| `GET` | `/api/events/yesterday` | Yesterday's events |
+| `PATCH` | `/api/event/{id}` | Add `image` / `video` to an event |
+| `DELETE` | `/api/event/{id}` | Delete a single event |
+| `DELETE` | `/api/events/{day}` | Clear `today` or `yesterday` |
 
-**Endpoint:** `POST /api/event`
-
-**Headers:**
-```
-Content-Type: application/json
-```
-
-**Request Body:**
+**Add an event** (`Content-Type: application/json`):
 ```json
 {
   "type": "doorbell",
   "title": "Doorbell",
   "text": "Someone rang the doorbell",
-  "image": "/local/snapshot.jpg"
+  "image": "/local/snapshot.jpg",
+  "priority": "high",
+  "timestamp": "14:32:15"
 }
 ```
+`image`, `priority` (`low`, `normal`, `high`) and `timestamp` are optional.
+The response is `{"status": "success", "event": {...}}`; the event includes its `id` and `date`.
 
-**Response:**
+**Get events:**
 ```json
-{
-  "status": "success",
-  "event": {
-    "type": "doorbell",
-    "title": "Doorbell",
-    "text": "Someone rang the doorbell",
-    "image": "/local/snapshot.jpg",
-    "timestamp": "14:32:15",
-    "date": "2026-02-08"
-  }
-}
+{"date": "2026-02-08", "count": 1, "events": [{"id": "...", "type": "doorbell"}]}
 ```
 
-### Get Today's Events
-
-**Endpoint:** `GET /api/events/today`
-
-**Response:**
+**Health check:**
 ```json
-[
-  {
-    "type": "doorbell",
-    "title": "Doorbell",
-    "text": "Someone rang the doorbell",
-    "timestamp": "14:32:15",
-    "date": "2026-02-08",
-    "image": "/local/snapshot.jpg"
-  }
-]
+{"status": "ok", "service": "Daily Activity Feed API", "version": "2.0.0", "port": 8099}
 ```
 
-### Get Yesterday's Events
-
-**Endpoint:** `GET /api/events/yesterday`
-
-Returns an array of yesterday's events in the same format.
-
-### Clear Events
-
-**Endpoint:** `DELETE /api/events/{day}`
-
-**Parameters:**
-- `day`: Either `today` or `yesterday`
-
-**Response:**
-```json
-{
-  "status": "success",
-  "message": "Events cleared"
-}
-```
-
-### Health Check
-
-**Endpoint:** `GET /`
-
-**Response:**
-```json
-{
-  "status": "running",
-  "version": "1.0.0",
-  "events_today": 6,
-  "events_yesterday": 0
-}
-```
+The API has no authentication. Do not expose its port to the internet.
 
 ---
 
@@ -134,9 +83,13 @@ Returns an array of yesterday's events in the same format.
 | `type` | string | ✅ Yes | Event category (e.g., `doorbell`, `door`, `energy`, `security`) |
 | `title` | string | ✅ Yes | Short event title |
 | `text` | string | ✅ Yes | Detailed event description |
-| `image` | string | ⬜ No | Image path (e.g., `/local/snapshot.jpg`) |
-| `timestamp` | string | 🔄 Auto | Time in `HH:MM:SS` format (automatically added) |
-| `date` | string | 🔄 Auto | Date in `YYYY-MM-DD` format (automatically added) |
+| `image` | string | ⬜ No | Image URL |
+| `priority` | string | ⬜ No | `low`, `normal` (default) or `high` |
+| `timestamp` | string | ⬜ No | Defaults to the current time (`HH:MM:SS`) |
+| `video` | string | ⬜ No | Video URL |
+| *anything else* | any | ⬜ No | Stored on the event as it is |
+| `id` | string | 🔄 Auto | Used to delete single events |
+| `date` | string | 🔄 Auto | `YYYY-MM-DD` |
 
 ---
 
@@ -170,7 +123,7 @@ Events are stored in `/data/events.json` inside the add-on container:
 **Storage Details:**
 - Persistent across add-on restarts
 - Automatically backed up by Home Assistant
-- Located in `/addon_configs/[addon-slug]/`
+- Written atomically; a damaged file is kept as `events.json.corrupt-*`
 
 
 ---

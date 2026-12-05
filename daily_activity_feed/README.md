@@ -5,7 +5,7 @@
 **Lightweight REST API for persistent Home Assistant event storage**
 
 [![HACS](https://img.shields.io/badge/HACS-Custom-orange?style=for-the-badge&logo=homeassistant)](https://github.com/hacs/integration)
-[![License](https://img.shields.io/github/license/TillitschScHocK/DAF---DailyActivityFeed?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/github/license/TillitschScHocK/DailyActivityFeed?style=for-the-badge)](LICENSE)
 [![Donate](https://img.shields.io/badge/Donate-PayPal-blue?style=for-the-badge&logo=paypal)](https://paypal.me/Schock07)
 
 </div>

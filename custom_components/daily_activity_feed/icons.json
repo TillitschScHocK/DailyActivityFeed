@@ -1,0 +1,7 @@
+{
+  "services": {
+    "add_event": { "service": "mdi:playlist-plus" },
+    "remove_event": { "service": "mdi:playlist-remove" },
+    "clear_events": { "service": "mdi:delete-sweep" }
+  }
+}

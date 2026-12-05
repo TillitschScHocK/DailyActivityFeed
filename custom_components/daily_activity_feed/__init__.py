@@ -1,184 +1,79 @@
 """Daily Activity Feed Integration"""
-import asyncio
-import logging
-from datetime import datetime
-from typing import Any
+from pathlib import Path
 
-import aiohttp
-import async_timeout
-import voluptuous as vol
-
-from homeassistant.config_entries import ConfigEntry
-from homeassistant.core import HomeAssistant, ServiceCall
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.const import Platform
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.event import async_track_time_change
+from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 
-from .const import (
-    DOMAIN,
-    CONF_ADDON_URL,
-    SERVICE_ADD_EVENT,
-    ATTR_TYPE,
-    ATTR_TITLE,
-    ATTR_TEXT,
-    ATTR_IMAGE,
-    ATTR_CAMERA_ENTITY,
-    ATTR_TIMESTAMP,
-    ATTR_PRIORITY,
-)
-
-_LOGGER = logging.getLogger(__name__)
+from .const import CARD_FILE, CARD_URL, DOMAIN, SNAPSHOT_URL
+from .coordinator import DailyActivityFeedConfigEntry, DailyActivityFeedCoordinator
+from .services import async_register_services
+from .snapshots import async_cleanup_snapshots, snapshot_dir
 
 PLATFORMS = [Platform.SENSOR]
-
-# Service Schema
-SERVICE_ADD_EVENT_SCHEMA = vol.Schema(
-    {
-        vol.Required(ATTR_TYPE): cv.string,
-        vol.Required(ATTR_TITLE): cv.string,
-        vol.Required(ATTR_TEXT): cv.string,
-        vol.Optional(ATTR_IMAGE): cv.string,
-        vol.Optional(ATTR_CAMERA_ENTITY): cv.entity_id,
-        vol.Optional(ATTR_TIMESTAMP): cv.string,
-        vol.Optional(ATTR_PRIORITY, default="normal"): vol.In(["low", "normal", "high"]),
-    }
-)
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 
-async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
-    """Set up Daily Activity Feed from a config entry."""
-    hass.data.setdefault(DOMAIN, {})
-    hass.data[DOMAIN][entry.entry_id] = entry.data
+async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
+    """Register actions, the snapshot folder and the dashboard card."""
+    async_register_services(hass)
 
-    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-    
-    # Register update listener
-    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
-    
-    # Register services (only once)
-    if not hass.services.has_service(DOMAIN, SERVICE_ADD_EVENT):
-        await _async_register_services(hass)
-    
+    # An own static path works right away; /local only exists if the www
+    # folder was already there when Home Assistant started
+    directory = snapshot_dir(hass)
+    await hass.async_add_executor_job(
+        lambda: directory.mkdir(parents=True, exist_ok=True)
+    )
+    card = Path(__file__).parent / "frontend" / CARD_FILE
+    await hass.http.async_register_static_paths(
+        [
+            StaticPathConfig(SNAPSHOT_URL, str(directory), True),
+            StaticPathConfig(CARD_URL, str(card), False),
+        ]
+    )
+    integration = await async_get_integration(hass, DOMAIN)
+    add_extra_js_url(hass, f"{CARD_URL}?v={integration.version}")
     return True
 
 
-async def _async_register_services(hass: HomeAssistant) -> None:
-    """Register integration services."""
-    
-    async def async_handle_add_event(call: ServiceCall) -> None:
-        """Handle the add_event service call."""
-        event_type = call.data[ATTR_TYPE]
-        title = call.data[ATTR_TITLE]
-        text = call.data[ATTR_TEXT]
-        image = call.data.get(ATTR_IMAGE)
-        camera_entity = call.data.get(ATTR_CAMERA_ENTITY)
-        timestamp = call.data.get(ATTR_TIMESTAMP)
-        priority = call.data.get(ATTR_PRIORITY, "normal")
-        
-        # Get the first configured entry
-        entries = hass.config_entries.async_entries(DOMAIN)
-        if not entries:
-            raise HomeAssistantError("Daily Activity Feed integration not configured")
-        
-        entry = entries[0]
-        addon_url = entry.data[CONF_ADDON_URL]
-        
-        # Handle camera snapshot if camera_entity is provided
-        if camera_entity and not image:
-            try:
-                # Generate unique filename
-                timestamp_str = datetime.now().strftime('%Y%m%d_%H%M%S')
-                filename = f"/config/www/daf_{timestamp_str}.jpg"
-                
-                # Take snapshot
-                await hass.services.async_call(
-                    "camera",
-                    "snapshot",
-                    {
-                        "entity_id": camera_entity,
-                        "filename": filename,
-                    },
-                    blocking=True,
-                )
-                
-                # Set image path
-                image = f"/local/daf_{timestamp_str}.jpg"
-                _LOGGER.info("Camera snapshot created: %s", image)
-                
-            except Exception as err:
-                _LOGGER.error("Failed to create camera snapshot: %s", err)
-                # Continue without image
-        
-        # Generate timestamp if not provided
-        if not timestamp:
-            timestamp = datetime.now().strftime('%H:%M:%S')
-        
-        # Prepare payload
-        payload = {
-            "type": event_type,
-            "title": title,
-            "text": text,
-            "timestamp": timestamp,
-        }
-        
-        if image:
-            payload["image"] = image
-        
-        if priority != "normal":
-            payload["priority"] = priority
-        
-        # Send to add-on API
-        try:
-            session = async_get_clientsession(hass)
-            url = f"{addon_url}/api/event"
-            
-            async with async_timeout.timeout(10):
-                async with session.post(url, json=payload) as response:
-                    if response.status not in (200, 201):
-                        error_text = await response.text()
-                        raise HomeAssistantError(
-                            f"Failed to add event: HTTP {response.status} - {error_text}"
-                        )
-                    
-                    _LOGGER.info(
-                        "Event added successfully: %s - %s", event_type, title
-                    )
-                    
-        except aiohttp.ClientError as err:
-            raise HomeAssistantError(f"Connection error: {err}") from err
-        except asyncio.TimeoutError as err:
-            raise HomeAssistantError(f"Request timeout: {err}") from err
-        except Exception as err:
-            raise HomeAssistantError(f"Unexpected error: {err}") from err
-    
-    # Register the service with inline field definitions
-    hass.services.async_register(
-        DOMAIN,
-        SERVICE_ADD_EVENT,
-        async_handle_add_event,
-        schema=SERVICE_ADD_EVENT_SCHEMA,
+async def async_setup_entry(
+    hass: HomeAssistant, entry: DailyActivityFeedConfigEntry
+) -> bool:
+    """Set up Daily Activity Feed from a config entry."""
+    coordinator = DailyActivityFeedCoordinator(hass, entry)
+    await coordinator.async_config_entry_first_refresh()
+    await coordinator.async_reset_pending_videos()
+    entry.runtime_data = coordinator
+
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    entry.async_on_unload(entry.add_update_listener(async_reload_entry))
+
+    await async_cleanup_snapshots(hass)
+
+    async def async_daily_cleanup(now) -> None:
+        await async_cleanup_snapshots(hass)
+        await coordinator.async_request_refresh()
+
+    entry.async_on_unload(
+        async_track_time_change(hass, async_daily_cleanup, hour=0, minute=0, second=10)
     )
-    
-    _LOGGER.info("Service 'add_event' registered successfully")
+    return True
 
 
-async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+async def async_unload_entry(
+    hass: HomeAssistant, entry: DailyActivityFeedConfigEntry
+) -> bool:
     """Unload a config entry."""
-    unload_ok = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
-    
-    if unload_ok:
-        hass.data[DOMAIN].pop(entry.entry_id)
-        
-        # Unregister services if no more entries
-        if not hass.config_entries.async_entries(DOMAIN):
-            hass.services.async_remove(DOMAIN, SERVICE_ADD_EVENT)
-            _LOGGER.info("Service 'add_event' unregistered")
-    
-    return unload_ok
+    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
 
 
-async def async_reload_entry(hass: HomeAssistant, entry: ConfigEntry) -> None:
-    """Reload config entry."""
-    await async_unload_entry(hass, entry)
-    await async_setup_entry(hass, entry)
+async def async_reload_entry(
+    hass: HomeAssistant, entry: DailyActivityFeedConfigEntry
+) -> None:
+    """Reload the entry after its settings changed."""
+    await hass.config_entries.async_reload(entry.entry_id)

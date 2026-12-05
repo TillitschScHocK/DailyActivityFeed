@@ -1,0 +1,116 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Daily Activity Feed einrichten",
+        "description": "Gib die URL des Daily-Activity-Feed-Add-ons ein.",
+        "data": {
+          "addon_url": "Add-on-URL",
+          "scan_interval": "Aktualisierungsintervall (Sekunden)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung fehlgeschlagen. Prüfe, ob das Add-on läuft und die URL darauf zeigt."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Daily-Activity-Feed-Optionen",
+        "description": "Verbindungseinstellungen ändern.",
+        "data": {
+          "addon_url": "Add-on-URL",
+          "scan_interval": "Aktualisierungsintervall (Sekunden)"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Verbindung fehlgeschlagen. Prüfe, ob das Add-on läuft und die URL darauf zeigt."
+    }
+  },
+  "selector": {
+    "priority": {
+      "options": {
+        "low": "Niedrig",
+        "normal": "Normal",
+        "high": "Hoch"
+      }
+    },
+    "day": {
+      "options": {
+        "today": "Heute",
+        "yesterday": "Gestern",
+        "all": "Heute und gestern"
+      }
+    }
+  },
+  "services": {
+    "add_event": {
+      "name": "Ereignis hinzufügen",
+      "description": "Fügt dem Daily Activity Feed ein neues Ereignis hinzu.",
+      "fields": {
+        "type": {
+          "name": "Typ",
+          "description": "Ereignistyp, zum Beispiel doorbell, door, energy oder security."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Kurzer Titel des Ereignisses."
+        },
+        "text": {
+          "name": "Beschreibung",
+          "description": "Ausführliche Beschreibung des Ereignisses."
+        },
+        "image": {
+          "name": "Bild-URL",
+          "description": "Optionale Bild-URL."
+        },
+        "camera_entity": {
+          "name": "Kamera",
+          "description": "Erstellt ein Standbild dieser Kamera (wenn keine Bild-URL angegeben ist)."
+        },
+        "timestamp": {
+          "name": "Uhrzeit",
+          "description": "Optionale eigene Uhrzeit (HH:MM:SS)."
+        },
+        "priority": {
+          "name": "Priorität",
+          "description": "Priorität des Ereignisses."
+        },
+        "video": {
+          "name": "Video-URL",
+          "description": "Optionale Video-URL."
+        },
+        "duration": {
+          "name": "Video aufnehmen (Sekunden)",
+          "description": "Nimmt einen Clip dieser Länge mit der Kamera auf. Er wird nach der Aufnahme zum Ereignis hinzugefügt."
+        },
+        "extra": {
+          "name": "Eigene Felder",
+          "description": "Zusätzliche Daten, die am Ereignis gespeichert werden."
+        }
+      }
+    },
+    "remove_event": {
+      "name": "Ereignis entfernen",
+      "description": "Entfernt ein einzelnes Ereignis aus dem Feed.",
+      "fields": {
+        "event_id": {
+          "name": "Ereignis-ID",
+          "description": "Die ID des Ereignisses, zu finden im Sensor-Attribut 'entries'."
+        }
+      }
+    },
+    "clear_events": {
+      "name": "Ereignisse löschen",
+      "description": "Entfernt alle Ereignisse eines Tages.",
+      "fields": {
+        "day": {
+          "name": "Tag",
+          "description": "Welche Ereignisse entfernt werden."
+        }
+      }
+    }
+  }
+}

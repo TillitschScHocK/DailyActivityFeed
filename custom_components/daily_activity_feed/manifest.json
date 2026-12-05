@@ -1,11 +1,15 @@
 {
   "domain": "daily_activity_feed",
   "name": "Daily Activity Feed",
+  "after_dependencies": ["camera"],
   "codeowners": ["@TillitschScHocK"],
   "config_flow": true,
+  "dependencies": ["frontend", "http"],
   "documentation": "https://github.com/TillitschScHocK/DailyActivityFeed",
+  "integration_type": "service",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/TillitschScHocK/DailyActivityFeed/issues",
-  "requirements": ["aiohttp>=3.9.0"],
-  "version": "1.1.0"
+  "requirements": [],
+  "single_config_entry": true,
+  "version": "2.0.0"
 }
